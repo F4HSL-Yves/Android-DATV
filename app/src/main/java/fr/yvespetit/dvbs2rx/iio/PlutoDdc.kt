@@ -82,6 +82,19 @@ object PlutoDdc {
             ?: at(MIN_SAMPLES_PER_SYMBOL)
     }
 
+    /** Horloge laissée par le zynqrx du Pluto ; plancher de la nouvelle horloge quand le DDC échoue hors émission. */
+    const val DDC_RETRY_MIN_CLOCK_HZ = 12_000_000L
+    /** Horloge maximale de l'AD9361. */
+    const val MAX_CLOCK_HZ = 61_440_000L
+
+    /**
+     * Horloge à écrire hors émission quand le DDC ne tient pas sur l'horloge actuelle (D < 2, par exemple
+     * 2,112 MS/s laissés par une TX à 66 kS/s et une RX à 1500 kS/s) : au moins 2 × 4 échantillons par symbole.
+     */
+    fun ddcRetryClockHz(symbolRateHz: Double): Long =
+        kotlin.math.ceil(2 * SAMPLES_PER_SYMBOL * symbolRateHz).toLong()
+            .coerceIn(DDC_RETRY_MIN_CLOCK_HZ, MAX_CLOCK_HZ)
+
     /** Horloge AD9361 choisie par le firmware F5OEO pour la TX : 32 × SR (8 MS/s à 250 kS/s, 2,112 MS/s à 66 kS/s). */
     fun expectedTxClockHz(txSymbolRateHz: Int): Long = 32L * txSymbolRateHz
 
@@ -95,9 +108,21 @@ object PlutoDdc {
      * Tampon IIOD : environ 20 ms d'échantillons décimés, 100 ms à partir de 1 MS/s. À 4 MS/s, une requête
      * READBUF toutes les 20 ms plafonnait le Wi-Fi vers 3,5–3,7 MS/s ; l'ancien mode lisait par ~120 ms.
      */
-    fun bufferSamples(outputRateHz: Double): Int =
+    fun bufferSamples(outputRateHz: Double): Int = alignBufferSamples(
         (outputRateHz * if (outputRateHz >= HIGH_RATE_HZ) HIGH_RATE_BUFFER_SECONDS else BUFFER_SECONDS)
-            .roundToInt().coerceAtLeast(MIN_BUFFER_SAMPLES)
+            .roundToInt().coerceAtLeast(MIN_BUFFER_SAMPLES))
+
+    /**
+     * Tezuka : le DMA renvoie des zéros pour une taille de buffer non alignée (mesuré côté iOS,
+     * 6 667 échantillons à 333 kS/s). 307 200 et 204 800 (multiples de 1024, 30,72 MS/s D=10/15)
+     * et 5 280 (multiple de 32, 8PSK D=8) ont pourtant marché : l'alignement exact reste inconnu,
+     * 4096 est sûr pour tous ces cas.
+     */
+    const val BUFFER_ALIGN_SAMPLES = 4_096
+
+    /** Arrondi au multiple de [BUFFER_ALIGN_SAMPLES] supérieur. */
+    fun alignBufferSamples(samples: Int): Int =
+        (samples + BUFFER_ALIGN_SAMPLES - 1) / BUFFER_ALIGN_SAMPLES * BUFFER_ALIGN_SAMPLES
 
     fun sampleFormat(outputRateHz: Double, default: IqSampleFormat): IqSampleFormat =
         if (outputRateHz < CS16_BELOW_OUTPUT_RATE_HZ) IqSampleFormat.CS16 else default

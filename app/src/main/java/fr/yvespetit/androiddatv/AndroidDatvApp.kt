@@ -290,6 +290,9 @@ fun AndroidDatvApp(runCodecProbeInitially: Boolean = false) {
                                     sdrInitializationStatus = "Initialisation SDR et TS $context…"
                                     mqttTelemetryClient.initializeSdrAndTs(settings,currentUdpDestination) { result ->
                                         sdrSettingsBusy = false
+                                        // Zynq interne: a Pluto reboot or lost connection killed the IIOD session,
+                                        // restart RX so it reads the clock again and redoes the DDC.
+                                        if(result.isSuccess && receiveTsSource == ReceiveTsSource.ZYNQRX) zynqTuneGeneration++
                                         sdrInitializationStatus = result.fold(
                                             onSuccess = { "SDR et TS initialisés $context · Pluto maintenu muet" },
                                             onFailure = { "Échec initialisation $context : ${it.message}" })

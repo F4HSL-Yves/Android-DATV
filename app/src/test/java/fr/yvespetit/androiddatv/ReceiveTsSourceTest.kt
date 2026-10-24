@@ -95,6 +95,18 @@ class ReceiveTsSourceTest {
         assertEquals(750_000_000L, tsRestartGapNanos(ReceiveTsSource.ZYNQRX_EXTERNAL))
     }
 
+    @Test fun `a lost iiod stream is retried a few times while the tune is active`() {
+        val lost = java.io.IOException("Connection reset")
+        assertTrue(shouldRetryLostStream(lost, 0, active = true))
+        assertTrue(shouldRetryLostStream(lost, LOST_STREAM_RETRIES - 1, active = true))
+        assertFalse(shouldRetryLostStream(lost, LOST_STREAM_RETRIES, active = true))
+        // A retune or stop cancelled the token: no retry.
+        assertFalse(shouldRetryLostStream(lost, 0, active = false))
+        // EBUSY keeps its own retry, which stops the Pluto zynqrx first.
+        assertFalse(shouldRetryLostStream(fr.yvespetit.dvbs2rx.iio.IiodBusyException("busy"), 0, active = true))
+        assertFalse(shouldRetryLostStream(IllegalStateException("bug"), 0, active = true))
+    }
+
     @Test fun `lock flags are shown compactly`() {
         assertEquals("PTF", zynqLockLabel(7))
         assertEquals("-T-+pilotes", zynqLockLabel(10))

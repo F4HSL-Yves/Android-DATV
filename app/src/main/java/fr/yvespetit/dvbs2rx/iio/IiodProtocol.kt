@@ -202,19 +202,33 @@ class IiodProtocol(
             if (fpgaDdc) {
                 val adcDevice = current.devices.firstOrNull { it.name == RX_DEVICE_NAME }
                     ?: throw IOException("Périphérique " + RX_DEVICE_NAME + " introuvable.")
+                fun failure(error: IOException): String {
+                    // Jamais d'IQ décimés sans DDC configuré : l'aiguillage DDC→DMA est retiré.
+                    val cleared = runCatching { control.setDdcRoute(adcDevice, false) }.isSuccess
+                    return "DDC FPGA indisponible (" + (error.message ?: error.javaClass.simpleName) + ")" +
+                        if (cleared) "" else " · aiguillage DDC non vérifié"
+                }
                 ddc = try {
                     control.setUpFpgaDdc(host, phy, rx, adcDevice, nativeSymbolRateHz, fpgaDdcExpectedInputHz)
                 } catch (error: IOException) {
-                    // Jamais d'IQ décimés au débit de repli : l'aiguillage DDC→DMA est retiré.
-                    val cleared = runCatching { control.setDdcRoute(adcDevice, false) }.isSuccess
-                    val reason = "DDC FPGA indisponible (" + (error.message ?: error.javaClass.simpleName) + ")" +
-                        if (cleared) "" else " · aiguillage DDC non vérifié"
+                    val reason = failure(error)
                     if (!fpgaDdcFallback) {
                         onFpgaDdc(null, "$reason · repli refusé pendant l’émission")
                         throw IOException("$reason · repli refusé pendant l’émission", error)
                     }
-                    onFpgaDdc(null, "$reason · repli ${settings.sampleRateHz / 1_000} kS/s")
-                    null
+                    // Sur Tezuka, l'ancien repli 2,2 MS/s sans DDC ne rendait que des zéros : hors émission,
+                    // l'horloge est portée à une valeur qui donne D ≥ 2, puis le DDC est reconfiguré.
+                    val retryClockHz = PlutoDdc.ddcRetryClockHz(nativeSymbolRateHz)
+                    onFpgaDdc(null, String.format(Locale.FRANCE, "%s · horloge portée à %.3f MS/s, nouvel essai",
+                        reason, retryClockHz / 1e6))
+                    try {
+                        control.writeChannelAttribute(phy, rx, "sampling_frequency", retryClockHz.toString())
+                        control.setUpFpgaDdc(host, phy, rx, adcDevice, nativeSymbolRateHz, retryClockHz)
+                    } catch (retryError: IOException) {
+                        val retryReason = failure(retryError)
+                        onFpgaDdc(null, retryReason)
+                        throw IOException(retryReason, retryError)
+                    }
                 }
             }
             if (ddc == null) {
@@ -1017,8 +1031,8 @@ class IiodProtocol(
         internal fun debugReadCommand(deviceId: String, attr: String): String =
             "READ $deviceId DEBUG $attr\r\n"
 
-        internal fun bufferSamples(sampleRateHz: Long): Int =
-            (sampleRateHz / 8L).coerceIn(BUFFER_SAMPLES.toLong(), MAX_BUFFER_SAMPLES.toLong()).toInt()
+        internal fun bufferSamples(sampleRateHz: Long): Int = PlutoDdc.alignBufferSamples(
+            (sampleRateHz / 8L).coerceIn(BUFFER_SAMPLES.toLong(), MAX_BUFFER_SAMPLES.toLong()).toInt())
 
         private fun preserveFrameLock(
             current: ConstellationFrame?,

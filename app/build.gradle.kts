@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -11,10 +13,31 @@ android {
         applicationId = "fr.yvespetit.androiddatv.test"
         minSdk = 23
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         ndk {
             abiFilters += "arm64-v8a"
+        }
+    }
+
+    // Release key kept outside the project and the repository (see CLAUDE\keystore\LISEZMOI-keystore.txt);
+    // -PsigningPropertiesFile=... overrides the path. Without the file, the release stays unsigned.
+    val signingFile = rootProject.file(
+        providers.gradleProperty("signingPropertiesFile").getOrElse("../keystore/signing.properties"))
+    if (signingFile.isFile) {
+        val signing = Properties().apply { signingFile.inputStream().use { load(it) } }
+        signingConfigs {
+            create("release") {
+                storeFile = file(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+            }
+        }
+        buildTypes {
+            getByName("release") {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

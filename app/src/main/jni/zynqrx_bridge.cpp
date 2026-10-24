@@ -54,7 +54,8 @@ struct AndroidReceiver {
         receiver.setCenter(!searchCarrier, 0.0);
         receiver.setRollOff(rollOff);
         receiver.setComputeMode(0);
-        receiver.setLdpc8(true);
+        // No setLdpc8(true): zynqrx's adaptive default decodes LDPC on 8 bits from code rate ~0.7 (3/4 and up)
+        // and in float below, where forced 8 bits lost about 2-3 dB (QPSK 2/5) near the threshold.
         receiver.setConstantModcod(true);
         receiver.configure(sampleRateHz);
     }

@@ -34,11 +34,26 @@ class PlutoDdcTest {
     }
 
     @Test fun `buffer holds about 20 ms of decimated samples with a 4096 minimum`() {
-        assertEquals(10_000, PlutoDdc.bufferSamples(500_000.0))
+        // 10 000 rounded up to 4096 x 3.
+        assertEquals(12_288, PlutoDdc.bufferSamples(500_000.0))
         // From 1 MS/s: 100 ms per IIOD request, fewer Wi-Fi round trips.
-        assertEquals(400_000, PlutoDdc.bufferSamples(4_000_000.0))
-        assertEquals(100_000, PlutoDdc.bufferSamples(1_000_000.0))
+        assertEquals(401_408, PlutoDdc.bufferSamples(4_000_000.0))
+        assertEquals(102_400, PlutoDdc.bufferSamples(1_000_000.0))
         assertEquals(4_096, PlutoDdc.bufferSamples(100_000.0))
+    }
+
+    @Test fun `buffer sizes are multiples of 4096 samples, Tezuka DMA returns zeros otherwise`() {
+        // 333 kS/s gave 6 667 samples (zeros on iOS); D=3 at 10,656 MS/s gave 355 200 (21/10, no frames).
+        assertEquals(8_192, PlutoDdc.bufferSamples(333_333.0))
+        assertEquals(356_352, PlutoDdc.bufferSamples(3_552_000.0))
+        listOf(100_000.0, 264_000.0, 266_667.0, 500_000.0, 1_000_000.0, 1_333_333.0, 2_131_200.0, 3_200_000.0)
+            .forEach { assertEquals(0, PlutoDdc.bufferSamples(it) % PlutoDdc.BUFFER_ALIGN_SAMPLES) }
+        assertEquals(4_096, PlutoDdc.alignBufferSamples(4_096))
+        assertEquals(8_192, PlutoDdc.alignBufferSamples(4_097))
+        // Path without DDC: 2,2 MS/s / 8 = 275 000 -> 278 528.
+        assertEquals(278_528, IiodProtocol.bufferSamples(2_200_000L))
+        assertEquals(262_144, IiodProtocol.bufferSamples(1_000_000L))
+        assertEquals(1_048_576, IiodProtocol.bufferSamples(61_440_000L))
     }
 
     @Test fun `cs16 is used below 1 MS per s`() {
@@ -146,6 +161,16 @@ class PlutoDdcTest {
         assertEquals(15, PlutoDdc.decimation(2_112_000, 35_000.0))
         // Very low TX clock (20 kS/s -> 640 kS/s) and RX 333 kS/s: no DDC.
         assertNull(PlutoDdc.decimation(PlutoDdc.expectedTxClockHz(20_000), 333_000.0))
+    }
+
+    @Test fun `the retry clock outside TX always fits the DDC`() {
+        // 2,112 MS/s left by a 66 kS/s TX, beacon 1500 kS/s: D < 2, retry at 12 MS/s -> D=4.
+        assertNull(PlutoDdc.decimation(2_112_000, 1_500_000.0))
+        assertEquals(12_000_000L, PlutoDdc.ddcRetryClockHz(1_500_000.0))
+        assertEquals(4, PlutoDdc.decimation(PlutoDdc.ddcRetryClockHz(1_500_000.0), 1_500_000.0))
+        assertEquals(PlutoDdc.MAX_CLOCK_HZ, PlutoDdc.ddcRetryClockHz(10_000_000.0))
+        listOf(20_000.0, 66_000.0, 125_000.0, 333_000.0, 1_000_000.0, 1_500_000.0, 2_000_000.0, 4_000_000.0, 7_000_000.0)
+            .forEach { sr -> assertNotNull(PlutoDdc.decimation(PlutoDdc.ddcRetryClockHz(sr), sr)) }
     }
 
     @Test fun `high input clocks keep the IQ stream within the Wi-Fi throughput`() {
