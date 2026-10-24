@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#C64A00" android:pathData="M0,0h108v108h-108z" />
+    <group android:translateY="-8">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M24,32h42c4.4,0 8,3.6 8,8v6l14,-9v34l-14,-9v6c0,4.4 -3.6,8 -8,8h-42c-4.4,0 -8,-3.6 -8,-8v-28c0,-4.4 3.6,-8 8,-8z" />
+        <path android:fillColor="#C64A00"
+            android:pathData="M31,48h28v5h-28zM31,59h22v5h-22z" />
+    </group>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M22,77h64v22h-64z" />
+    <!-- Block lettering keeps TEST legible without a bundled font. -->
+    <path android:fillColor="#8A3000"
+        android:pathData="M27,81h12v3h-4.5v11h-3v-11h-4.5zM42,81h11v3h-8v2.5h7v3h-7v2.5h8v3h-11zM56,81h11v3h-8v2.5h8v8.5h-11v-3h8v-2.5h-8zM70,81h12v3h-4.5v11h-3v-11h-4.5z" />
+</vector>
