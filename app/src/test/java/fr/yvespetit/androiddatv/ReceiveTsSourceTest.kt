@@ -93,6 +93,11 @@ class ReceiveTsSourceTest {
         assertEquals(3_000_000_000L, tsRestartGapNanos(ReceiveTsSource.ZYNQRX))
         assertEquals(750_000_000L, tsRestartGapNanos(ReceiveTsSource.LONGMYND))
         assertEquals(750_000_000L, tsRestartGapNanos(ReceiveTsSource.ZYNQRX_EXTERNAL))
+        // low symbol rates: at least four normal QPSK frame durations between bursts
+        assertEquals(2_017_090_909L, tsRestartGapNanos(ReceiveTsSource.ZYNQRX_EXTERNAL, 66))
+        assertEquals(750_000_000L, tsRestartGapNanos(ReceiveTsSource.LONGMYND, 250))
+        assertEquals(3_000_000_000L, tsRestartGapNanos(ReceiveTsSource.ZYNQRX, 66))
+        assertEquals(4_034_181_818L, tsRestartGapNanos(ReceiveTsSource.ZYNQRX, 33))
     }
 
     @Test fun `a lost iiod stream is retried a few times while the tune is active`() {

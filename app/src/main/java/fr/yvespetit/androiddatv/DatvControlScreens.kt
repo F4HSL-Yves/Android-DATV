@@ -172,7 +172,7 @@ internal fun BatcScreen(
     }
     SideEffect {
         zynqSource.transmitting = transmitting
-        tsReceiver.streamRestartGapNanos = tsRestartGapNanos(receiveTsSource)
+        tsReceiver.streamRestartGapNanos = tsRestartGapNanos(receiveTsSource, settings.receiveSymbolRateKSymbols)
         streamControls.beforeReceiverChange = zynqSource::stopAndThen
         streamControls.beforeTransmission = { done ->
             if (txPending) done(false)

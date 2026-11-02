@@ -239,10 +239,23 @@ internal fun zynqStreamLabel(fpgaDecimation: Int?, sampleRateHz: Long): String =
     if (fpgaDecimation == null) "ZynqRx CS8"
     else "ZynqRx DDC D=%d · %.1f kS/s".format(Locale.FRANCE, fpgaDecimation, sampleRateHz / 1_000.0)
 
-/** Zynq interne tolerates longer TS gaps before restarting the decoders; other tuners keep 0.75 s. */
-internal fun tsRestartGapNanos(source: ReceiveTsSource): Long =
-    if (source == ReceiveTsSource.ZYNQRX) fr.yvespetit.androiddatv.streaming.LongmyndTsReceiver.ZYNQ_INTERNAL_RESTART_GAP_NANOS
-    else fr.yvespetit.androiddatv.streaming.LongmyndTsReceiver.STREAM_RESTART_GAP_NANOS
+/**
+ * Zynq interne tolerates longer TS gaps before restarting the decoders; other tuners keep 0.75 s.
+ * At a low symbol rate the demodulator hands out the TS one BBFRAME at a time: a normal QPSK frame
+ * (about 33 300 symbols with pilots) lasts 0.5 s at 66 kS, so bursts come 0.5 s apart or more. The gap
+ * is then at least four frame durations, otherwise every burst looks like a new stream and the PAT/PMT
+ * and video state are thrown away before a key frame arrives.
+ */
+internal fun tsRestartGapNanos(source: ReceiveTsSource, symbolRateKSymbols: Int = 0): Long {
+    val base = if (source == ReceiveTsSource.ZYNQRX) fr.yvespetit.androiddatv.streaming.LongmyndTsReceiver.ZYNQ_INTERNAL_RESTART_GAP_NANOS
+        else fr.yvespetit.androiddatv.streaming.LongmyndTsReceiver.STREAM_RESTART_GAP_NANOS
+    if (symbolRateKSymbols <= 0) return base
+    val fourFrames = 4L * NORMAL_QPSK_FRAME_SYMBOLS * 1_000_000L / symbolRateKSymbols
+    return maxOf(base, fourFrames)
+}
+
+/** Symbols of a normal QPSK PLFRAME with pilots (header 90 + 360 slots of 90 + 22 pilot blocks of 36). */
+private const val NORMAL_QPSK_FRAME_SYMBOLS = 33_282L
 
 /** Lock flags from the bridge: P phase (carrier), T PL frames, F FEC, + pilots; '-' when missing. */
 internal fun zynqLockLabel(flags: Int): String =
